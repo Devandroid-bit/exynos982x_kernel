@@ -11,46 +11,26 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
-          # Fetch all history and submodules so we can update the pointers
+          # Fetch all history and submodules so we can update the submodule
           submodules: 'recursive'
           fetch-depth: 0
           token: ${{ secrets.GITHUB_TOKEN }}
           
-      - name: Update KernelSU-Next pointers
+      - name: Update KernelSU-Next submodule
         run: |
-          KSU_REPO="https://github.com/KernelSU-Next/KernelSU-Next.git"
-          KSU_HASH="e5f5ec998de88b9fc43c62cff8f7ae12d3f4800a"
+          KSU_REPO="https://github.com/star-star-dev/KernelSU-Next.git"
+          KSU_BRANCH="legacy-susfs-v230"
           
-          echo "=> Updating KernelSU-Next paths to commit $KSU_HASH"
-          
-          # ---------------------------------------------------------
-          # Path 1: KernelSU-Next
-          # ---------------------------------------------------------
-          if [ -d "KernelSU-Next" ]; then
-            cd KernelSU-Next
-            git remote add ksu_next $KSU_REPO || true
-            git fetch ksu_next $KSU_HASH
-            git checkout FETCH_HEAD
-            cd ..
-          else
+          if [ ! -d "KernelSU-Next" ]; then
             echo "Error: Directory KernelSU-Next not found!"
             exit 1
           fi
           
-          # ---------------------------------------------------------
-          # Path 2: drivers/kernelsu
-          # ---------------------------------------------------------
-          if [ -d "drivers/kernelsu" ]; then
-            cd drivers/kernelsu
-            git remote add ksu_next $KSU_REPO || true
-            git fetch ksu_next $KSU_HASH
-            git checkout FETCH_HEAD
-            # Return to root (drivers/kernelsu is 2 levels deep)
-            cd ../..
-          else
-            echo "Error: Directory drivers/kernelsu not found!"
-            exit 1
-          fi
+          echo "=> Updating KernelSU-Next to $KSU_REPO ($KSU_BRANCH)"
+          git submodule sync -- KernelSU-Next
+          git -C KernelSU-Next remote set-url origin "$KSU_REPO"
+          git -C KernelSU-Next fetch origin "$KSU_BRANCH"
+          git -C KernelSU-Next checkout --detach FETCH_HEAD
           
       - name: Commit and push changes
         run: |
@@ -58,14 +38,15 @@ jobs:
           git config --global user.name "github-actions[bot]"
           git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
           
-          # Stage the updated submodule pointers
-          git add KernelSU-Next drivers/kernelsu
+          # Stage the updated submodule pointer (drivers/kernelsu is a symlink)
+          git add KernelSU-Next
           
           # Check if there are actually any changes to commit to avoid workflow failure
           if ! git diff --cached --quiet; then
-            echo "Changes detected, committing..."
-            git commit -m "chore: update KernelSU-Next pointers to e5f5ec9"
+            KSU_HASH=$(git rev-parse --short=12 HEAD:KernelSU-Next)
+            echo "Changes detected, committing $KSU_HASH..."
+            git commit -m "chore: update KernelSU-Next to $KSU_HASH"
             git push
           else
-            echo "No changes detected. Pointers are already at $KSU_HASH."
+            echo "No changes detected. Submodule pointer is already up to date."
           fi
